@@ -404,84 +404,493 @@ $("#productRows").addEventListener("click", async event => {
   }
 });
 
-function setProductImagePreview(url = "") {
-  const image = $("#productImagePreview");
-  const empty = $("#productImagePreviewEmpty");
-  if (url) {
-    image.src = url;
-    image.hidden = false;
-    empty.hidden = true;
-  } else {
-    image.removeAttribute("src");
-    image.hidden = true;
-    empty.hidden = false;
+const ALLOWED_IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp", "image/avif"];
+const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
+
+let currentProductStep = 1;
+let isEditingProduct = false;
+let featuredImageState = { url: "", file: null, objectUrl: "" };
+let galleryItems = []; // Array<{ type: "existing" | "new", url: string, file?: File, name?: string }>
+let isSavingProduct = false;
+
+function setFormFeedback(message = "", isError = false) {
+  const el = $("#productFormStatus");
+  el.textContent = message;
+  el.classList.toggle("error", Boolean(isError));
+}
+
+function revokePreviewUrls() {
+  if (featuredImageState.objectUrl) {
+    URL.revokeObjectURL(featuredImageState.objectUrl);
+    featuredImageState.objectUrl = "";
+  }
+  for (const item of galleryItems) {
+    if (item.type === "new" && item.url) URL.revokeObjectURL(item.url);
   }
 }
 
-let retainedGalleryImages = [];
-function renderAdminGallery() {
-  const container = $("#productGalleryExisting"); container.innerHTML = "";
-  retainedGalleryImages.forEach((url, index) => {
-    const item = document.createElement("span"); item.className = "admin-gallery-thumb";
-    const image = document.createElement("img"); image.src = url; image.alt = "Saved product photo";
-    const button = document.createElement("button"); button.type = "button"; button.textContent = "Remove"; button.dataset.removeGallery = String(index);
-    item.append(image, button); container.append(item);
+function validateImageFile(file) {
+  if (!ALLOWED_IMAGE_TYPES.includes(file.type)) {
+    return "Use a JPG, PNG, WEBP or AVIF image.";
+  }
+  if (file.size > MAX_IMAGE_BYTES) {
+    return "“" + file.name + "” is larger than 8 MB. Choose a smaller photo.";
+  }
+  return "";
+}
+
+function renderFeaturedImage() {
+  const preview = $("#featuredImagePreview");
+  const empty = $("#featuredImageEmpty");
+  const removeBtn = $("#removeFeaturedImage");
+  const label = $("#featuredImageLabel");
+  const activeUrl = featuredImageState.objectUrl || featuredImageState.url;
+
+  if (activeUrl) {
+    preview.src = activeUrl;
+    preview.hidden = false;
+    empty.hidden = true;
+    removeBtn.classList.remove("admin-hidden");
+    label.textContent = featuredImageState.file
+      ? "Selected: " + featuredImageState.file.name
+      : "Current saved featured photo";
+  } else {
+    preview.removeAttribute("src");
+    preview.hidden = true;
+    empty.hidden = false;
+    removeBtn.classList.add("admin-hidden");
+    label.textContent = "Tip: Use a clean front-view photo of the laptop.";
+  }
+}
+
+function renderGalleryGrid() {
+  const grid = $("#productGalleryGrid");
+  const emptyNote = $("#productGalleryEmpty");
+  const countTag = $("#galleryCountTag");
+  grid.innerHTML = "";
+
+  const total = galleryItems.length;
+  countTag.textContent = total === 1 ? "1 extra photo" : total + " extra photos";
+  emptyNote.classList.toggle("admin-hidden", total > 0);
+
+  galleryItems.forEach((item, index) => {
+    const card = document.createElement("div");
+    card.className = "admin-gallery-card";
+
+    const imgWrap = document.createElement("div");
+    imgWrap.className = "admin-gallery-card-img";
+    const img = document.createElement("img");
+    img.src = item.url;
+    img.alt = "Gallery photo " + (index + 1);
+    imgWrap.append(img);
+
+    const meta = document.createElement("div");
+    meta.className = "admin-gallery-card-tag";
+    const badge = document.createElement("span");
+    badge.textContent = item.type === "new" ? (item.name || "New photo") : "Saved #" + (index + 1);
+    meta.append(badge);
+
+    const actions = document.createElement("div");
+    actions.className = "admin-gallery-card-actions";
+
+    const promoteBtn = document.createElement("button");
+    promoteBtn.type = "button";
+    promoteBtn.textContent = "Set Featured";
+    promoteBtn.dataset.promoteGallery = String(index);
+
+    const removeBtn = document.createElement("button");
+    removeBtn.type = "button";
+    removeBtn.className = "danger";
+    removeBtn.textContent = "×";
+    removeBtn.setAttribute("aria-label", "Remove gallery photo");
+    removeBtn.dataset.removeGallery = String(index);
+
+    actions.append(promoteBtn, removeBtn);
+    card.append(imgWrap, meta, actions);
+    grid.append(card);
   });
 }
-$("#productGalleryExisting").addEventListener("click", event => {
-  const button = event.target.closest("[data-remove-gallery]"); if (!button) return;
-  retainedGalleryImages.splice(Number(button.dataset.removeGallery), 1); renderAdminGallery();
+
+function syncQuickChips() {
+  const form = $("#productForm");
+  for (const group of $$("[data-chip-for]")) {
+    const fieldName = group.dataset.chipFor;
+    const currentVal = String(form.elements.namedItem(fieldName)?.value || "").trim();
+    group.querySelectorAll("button[data-chip-value]").forEach(btn => {
+      btn.classList.toggle("active", btn.dataset.chipValue === currentVal);
+    });
+  }
+}
+
+function getSelectedUseCases() {
+  return $$("#useCaseChips button.active").map(btn => btn.dataset.use);
+}
+
+function setSelectedUseCases(list) {
+  const set = new Set((Array.isArray(list) ? list : String(list || "").split(",")).map(v => v.trim()).filter(Boolean));
+  $$("#useCaseChips button").forEach(btn => {
+    btn.classList.toggle("active", set.has(btn.dataset.use));
+  });
+  $("#productForm").elements.namedItem("use").value = [...set].join(", ");
+}
+
+function updateSaveButtonLabel() {
+  const active = $("#productForm").elements.namedItem("active").checked;
+  $("#productSaveBtn").textContent = active ? "Save & Publish" : "Save as Hidden";
+}
+
+function updateReviewSummary() {
+  const form = $("#productForm");
+  const name = String(form.elements.namedItem("name").value || "").trim() || "Untitled laptop";
+  const brand = String(form.elements.namedItem("brand").value || "");
+  const ram = String(form.elements.namedItem("ram").value || "").trim();
+  const storage = String(form.elements.namedItem("storage").value || "").trim();
+  const chip = String(form.elements.namedItem("chip").value || "").trim();
+  const price = Number(form.elements.namedItem("price").value || 0);
+  const qty = Number(form.elements.namedItem("qty").value || 0);
+
+  $("#reviewName").textContent = name;
+  const specParts = [
+    brand,
+    chip,
+    ram ? ram + " GB RAM" : "",
+    storage ? (Number(storage) === 1024 ? "1 TB SSD" : storage + " GB SSD") : "",
+    qty + " in stock"
+  ].filter(Boolean);
+  $("#reviewSpecs").textContent = specParts.join(" · ");
+  $("#reviewPrice").textContent = money(price);
+
+  const featuredUrl = featuredImageState.objectUrl || featuredImageState.url;
+  const photoCount = (featuredUrl ? 1 : 0) + galleryItems.length;
+  $("#reviewPhotos").textContent = photoCount === 0
+    ? "No photos"
+    : (featuredUrl ? "1 featured" : "0 featured") + (galleryItems.length ? " + " + galleryItems.length + " gallery" : "");
+
+  const thumb = $("#reviewThumb");
+  if (featuredUrl) {
+    thumb.innerHTML = '<img src="' + esc(featuredUrl) + '" alt="">';
+  } else if (galleryItems[0]?.url) {
+    thumb.innerHTML = '<img src="' + esc(galleryItems[0].url) + '" alt="">';
+  } else {
+    thumb.textContent = "No photo";
+  }
+}
+
+function validateStep(step) {
+  if (step === 1) {
+    const panel = $('[data-step-panel="1"]');
+    const fields = [...panel.querySelectorAll("input[required], select[required]")];
+    for (const field of fields) {
+      if (!field.checkValidity()) {
+        field.reportValidity();
+        field.focus();
+        setFormFeedback("Please fill in the required fields before continuing.", true);
+        return false;
+      }
+    }
+  }
+  setFormFeedback("");
+  return true;
+}
+
+function setProductStep(step) {
+  currentProductStep = Math.max(1, Math.min(3, step));
+  $$("[data-step-panel]").forEach(panel => {
+    panel.classList.toggle("admin-hidden", Number(panel.dataset.stepPanel) !== currentProductStep);
+  });
+  $$("[data-step-target]").forEach(tab => {
+    const num = Number(tab.dataset.stepTarget);
+    const active = num === currentProductStep;
+    tab.classList.toggle("active", active);
+    tab.classList.toggle("done", num < currentProductStep);
+    if (active) tab.setAttribute("aria-current", "step");
+    else tab.removeAttribute("aria-current");
+  });
+
+  $("#productPrevStep").classList.toggle("admin-hidden", currentProductStep === 1);
+  $("#productNextStep").classList.toggle("admin-hidden", currentProductStep === 3);
+  $("#productSaveBtn").classList.toggle("admin-hidden", currentProductStep !== 3);
+  $("#productQuickSave").classList.toggle("admin-hidden", !isEditingProduct || currentProductStep === 3);
+
+  if (currentProductStep === 1) $("#productNextStep").textContent = "Next: Photos →";
+  if (currentProductStep === 2) $("#productNextStep").textContent = "Next: Details & Publish →";
+  if (currentProductStep === 3) {
+    updateReviewSummary();
+    updateSaveButtonLabel();
+  }
+}
+
+function setFeaturedFile(file) {
+  if (!file) return;
+  const err = validateImageFile(file);
+  if (err) {
+    setFormFeedback(err, true);
+    return;
+  }
+  if (featuredImageState.objectUrl) URL.revokeObjectURL(featuredImageState.objectUrl);
+  featuredImageState = {
+    url: "",
+    file,
+    objectUrl: URL.createObjectURL(file)
+  };
+  renderFeaturedImage();
+  setFormFeedback("Featured image ready to upload.");
+}
+
+function addGalleryFiles(fileList) {
+  const files = [...(fileList || [])];
+  if (!files.length) return;
+  let added = 0;
+  for (const file of files) {
+    const err = validateImageFile(file);
+    if (err) {
+      setFormFeedback(err, true);
+      continue;
+    }
+    galleryItems.push({
+      type: "new",
+      file,
+      name: file.name,
+      url: URL.createObjectURL(file)
+    });
+    added++;
+  }
+  renderGalleryGrid();
+  if (added > 0) {
+    setFormFeedback(added + (added === 1 ? " gallery photo added." : " gallery photos added."));
+  }
+}
+
+// Step navigation & helper interactions
+$$("[data-step-target]").forEach(tab => {
+  tab.addEventListener("click", () => {
+    const target = Number(tab.dataset.stepTarget);
+    if (target > currentProductStep && currentProductStep === 1 && !validateStep(1)) return;
+    setProductStep(target);
+  });
 });
+
+$("#productNextStep").addEventListener("click", () => {
+  if (!validateStep(currentProductStep)) return;
+  setProductStep(currentProductStep + 1);
+});
+
+$("#productPrevStep").addEventListener("click", () => {
+  setFormFeedback("");
+  setProductStep(currentProductStep - 1);
+});
+
+$("#productQuickSave").addEventListener("click", () => {
+  if (!validateStep(1)) {
+    setProductStep(1);
+    return;
+  }
+  $("#productForm").requestSubmit();
+});
+
+// RAM & Storage quick-select chips
+$$("[data-chip-for]").forEach(group => {
+  group.addEventListener("click", event => {
+    const btn = event.target.closest("button[data-chip-value]");
+    if (!btn) return;
+    const input = $("#productForm").elements.namedItem(group.dataset.chipFor);
+    if (input) {
+      input.value = btn.dataset.chipValue;
+      syncQuickChips();
+    }
+  });
+});
+
+$("#productForm").elements.namedItem("ram").addEventListener("input", syncQuickChips);
+$("#productForm").elements.namedItem("storage").addEventListener("input", syncQuickChips);
+
+// Auto-suggest OS when picking brand if OS is empty
+$("#productForm").elements.namedItem("brand").addEventListener("change", event => {
+  const osField = $("#productForm").elements.namedItem("os");
+  if (!osField.value.trim() || osField.dataset.auto === "1") {
+    osField.value = event.currentTarget.value === "Apple" ? "macOS" : "Windows";
+    osField.dataset.auto = "1";
+  }
+});
+$("#productForm").elements.namedItem("os").addEventListener("input", event => {
+  event.currentTarget.dataset.auto = "0";
+});
+
+// Use case interactive chips
+$("#useCaseChips").addEventListener("click", event => {
+  const btn = event.target.closest("button[data-use]");
+  if (!btn) return;
+  btn.classList.toggle("active");
+  $("#productForm").elements.namedItem("use").value = getSelectedUseCases().join(", ");
+});
+
+$("#productForm").elements.namedItem("active").addEventListener("change", updateSaveButtonLabel);
+
+// Featured image picker + drag & drop
+$("#featuredImageInput").addEventListener("change", event => {
+  const file = event.currentTarget.files?.[0];
+  if (file) setFeaturedFile(file);
+  event.currentTarget.value = "";
+});
+
+$("#removeFeaturedImage").addEventListener("click", () => {
+  if (featuredImageState.objectUrl) URL.revokeObjectURL(featuredImageState.objectUrl);
+  featuredImageState = { url: "", file: null, objectUrl: "" };
+  renderFeaturedImage();
+  setFormFeedback("Featured image removed.");
+});
+
+// Gallery multi-image picker + promote/remove actions
+$("#galleryImagesInput").addEventListener("change", event => {
+  addGalleryFiles(event.currentTarget.files);
+  event.currentTarget.value = "";
+});
+
+$("#productGalleryGrid").addEventListener("click", event => {
+  const removeBtn = event.target.closest("[data-remove-gallery]");
+  if (removeBtn) {
+    const idx = Number(removeBtn.dataset.removeGallery);
+    const [removed] = galleryItems.splice(idx, 1);
+    if (removed?.type === "new" && removed.url) URL.revokeObjectURL(removed.url);
+    renderGalleryGrid();
+    return;
+  }
+
+  const promoteBtn = event.target.closest("[data-promote-gallery]");
+  if (promoteBtn) {
+    const idx = Number(promoteBtn.dataset.promoteGallery);
+    const [picked] = galleryItems.splice(idx, 1);
+    if (!picked) return;
+
+    // Move previous featured photo back into the gallery so nothing is lost
+    const prevFeaturedUrl = featuredImageState.objectUrl || featuredImageState.url;
+    if (prevFeaturedUrl) {
+      galleryItems.unshift(
+        featuredImageState.file
+          ? { type: "new", file: featuredImageState.file, name: featuredImageState.file.name, url: featuredImageState.objectUrl }
+          : { type: "existing", url: featuredImageState.url }
+      );
+    }
+
+    if (picked.type === "new") {
+      featuredImageState = { url: "", file: picked.file, objectUrl: picked.url };
+    } else {
+      featuredImageState = { url: picked.url, file: null, objectUrl: "" };
+    }
+    renderFeaturedImage();
+    renderGalleryGrid();
+    setFormFeedback("Updated Featured Image.");
+  }
+});
+
+// Drag & drop support for both upload dropzones
+function wireDropzone(selector, onFiles) {
+  const zone = $(selector);
+  if (!zone) return;
+  for (const evt of ["dragenter", "dragover"]) {
+    zone.addEventListener(evt, e => {
+      e.preventDefault();
+      zone.classList.add("dragover");
+    });
+  }
+  for (const evt of ["dragleave", "drop"]) {
+    zone.addEventListener(evt, e => {
+      e.preventDefault();
+      zone.classList.remove("dragover");
+    });
+  }
+  zone.addEventListener("drop", e => {
+    const files = e.dataTransfer?.files;
+    if (files?.length) onFiles(files);
+  });
+}
+wireDropzone("#featuredDropzone", files => setFeaturedFile(files[0]));
+wireDropzone("#galleryDropzone", files => addGalleryFiles(files));
+
 function openProductDialog(product = null) {
+  revokePreviewUrls();
   const form = $("#productForm");
   form.reset();
+  isEditingProduct = Boolean(product);
+  isSavingProduct = false;
+
   form.elements.namedItem("id").value = product?.id || "";
   form.elements.namedItem("imageUrl").value = product?.imageUrl || "";
-  retainedGalleryImages = Array.isArray(product?.galleryImages) ? [...product.galleryImages] : (product?.imageUrl ? [product.imageUrl] : []);
-  renderAdminGallery();
   form.elements.namedItem("active").checked = product ? isPublished(product) : true;
+
   $("#productDialogTitle").textContent = product ? "Edit laptop" : "Add a laptop";
-  $("#productFormStatus").textContent = "";
-  setProductImagePreview(product?.imageUrl || "");
+  $("#productDialogSubtitle").textContent = product
+    ? "Jump to any step to update pricing, photos, or unit details."
+    : "Follow 3 quick steps to add a laptop to your live shop.";
+  setFormFeedback("");
+
+  const existingFeatured = product?.imageUrl || (Array.isArray(product?.galleryImages) ? product.galleryImages[0] : "") || "";
+  const existingGallery = Array.isArray(product?.galleryImages)
+    ? product.galleryImages.filter(url => url && url !== existingFeatured)
+    : [];
+
+  featuredImageState = { url: existingFeatured, file: null, objectUrl: "" };
+  galleryItems = existingGallery.map(url => ({ type: "existing", url }));
+
   if (product) {
     for (const key of ["brand", "name", "model", "chip", "ram", "storage", "price", "qty", "condition", "warranty", "desc", "screen", "os", "batteryHealth", "cycleCount", "serialNumber", "repairs", "accessories", "returnPolicy"]) {
       const field = form.elements.namedItem(key);
       if (field) field.value = product[key] ?? "";
     }
-    form.elements.namedItem("use").value = Array.isArray(product.use) ? product.use.join(", ") : (product.use || "");
+    form.elements.namedItem("os").dataset.auto = product.os ? "0" : "1";
+    setSelectedUseCases(product.use || []);
+    const hasAdvanced = ["screen", "os", "batteryHealth", "cycleCount", "serialNumber", "repairs", "accessories", "returnPolicy"]
+      .some(key => Boolean(String(product[key] || "").trim()));
+    $("#advancedSpecsDetails").open = hasAdvanced;
   } else {
-    form.elements.namedItem("use").value = "Students, Office, Programming";
+    form.elements.namedItem("qty").value = "1";
+    form.elements.namedItem("condition").value = "Excellent";
+    form.elements.namedItem("os").value = "macOS";
+    form.elements.namedItem("os").dataset.auto = "1";
+    setSelectedUseCases(["Students", "Office", "Programming"]);
+    $("#advancedSpecsDetails").open = false;
   }
+
+  renderFeaturedImage();
+  renderGalleryGrid();
+  syncQuickChips();
+  updateSaveButtonLabel();
+  setProductStep(1);
   $("#productDialog").showModal();
 }
 
-$("#productForm").elements.namedItem("imageFiles").addEventListener("change", event => {
-  const files = [...(event.currentTarget.files || [])];
-  const file = files[0];
-  if (!file) {
-    setProductImagePreview($("#productForm").elements.namedItem("imageUrl").value);
-    return;
-  }
-  if (!file.type.startsWith("image/")) {
-    event.currentTarget.value = "";
-    $("#productFormStatus").textContent = "Please select an image file.";
-    return;
-  }
-  setProductImagePreview(URL.createObjectURL(file));
-  $("#productGallerySelected").textContent = files.length + " new photo(s) selected: " + files.map(file => file.name).join(", ");
-  $("#productFormStatus").textContent = file.name;
-});
 function closeProductDialog() {
   $("#productDialog").close();
 }
+$("#productDialog").addEventListener("close", revokePreviewUrls);
 $("#closeProductDialog").addEventListener("click", closeProductDialog);
 $("#cancelProduct").addEventListener("click", closeProductDialog);
+$("#productForm").addEventListener("keydown", event => {
+  if (event.key === "Enter" && event.target.tagName !== "TEXTAREA" && event.target.tagName !== "BUTTON" && currentProductStep < 3) {
+    event.preventDefault();
+    if (validateStep(currentProductStep)) setProductStep(currentProductStep + 1);
+  }
+});
+
+async function uploadImageToStorage(productId, prefix, file) {
+  const safeFileName = file.name.replace(/[^a-zA-Z0-9._-]/g, "_").slice(-100) || "product-image";
+  const imageRef = storageRef(firebaseStorage, "product-images/" + productId + "/" + prefix + "-" + Date.now() + "-" + safeFileName);
+  const uploaded = await uploadBytes(imageRef, file, { contentType: file.type });
+  return getDownloadURL(uploaded.ref);
+}
+
 $("#productForm").addEventListener("submit", async event => {
   event.preventDefault();
+  if (isSavingProduct) return;
+  if (!validateStep(1)) {
+    setProductStep(1);
+    return;
+  }
+
   const form = event.currentTarget;
   const data = new FormData(form);
   const id = String(data.get("id") || "laptop-" + crypto.randomUUID());
-  const imageFiles = [...(form.elements.namedItem("imageFiles").files || [])];
+
   const product = {
     brand: String(data.get("brand") || "Other"),
     name: String(data.get("name") || "").trim(),
@@ -491,10 +900,10 @@ $("#productForm").addEventListener("submit", async event => {
     storage: Number(data.get("storage")),
     price: Number(data.get("price")),
     qty: Number(data.get("qty")),
-    warranty: String(data.get("warranty") || "Not specified").trim(),
+    warranty: String(data.get("warranty") || "Not specified").trim() || "Not specified",
     condition: String(data.get("condition") || "Refurbished"),
-    imageUrl: String(data.get("imageUrl") || "").trim(),
-    galleryImages: [...retainedGalleryImages],
+    imageUrl: "",
+    galleryImages: [],
     screen: String(data.get("screen") || "").trim(),
     os: String(data.get("os") || "").trim(),
     batteryHealth: String(data.get("batteryHealth") || "").trim(),
@@ -505,33 +914,52 @@ $("#productForm").addEventListener("submit", async event => {
     returnPolicy: String(data.get("returnPolicy") || "").trim(),
     desc: String(data.get("desc") || "").trim(),
     active: form.elements.namedItem("active").checked,
-    use: String(data.get("use") || "").split(",").map(value => value.trim()).filter(Boolean),
+    use: getSelectedUseCases(),
     updatedAt: serverTimestamp()
   };
+
   if (!product.name || !product.model || !product.chip || !Number.isFinite(product.price) || !Number.isFinite(product.qty)) {
-    $("#productFormStatus").textContent = "Please complete the required product details.";
+    setProductStep(1);
+    setFormFeedback("Please complete the required basic details.", true);
     return;
   }
-  if (imageFiles.some(file => file.size > 8 * 1024 * 1024)) {
-    $("#productFormStatus").textContent = "Image must be 8 MB or smaller.";
-    return;
-  }
-  if (imageFiles.some(file => !["image/jpeg", "image/png", "image/webp", "image/avif"].includes(file.type))) {
-    $("#productFormStatus").textContent = "Use a JPG, PNG, WEBP or AVIF image.";
-    return;
-  }
+
+  isSavingProduct = true;
+  $("#productSaveBtn").disabled = true;
+  $("#productQuickSave").disabled = true;
+
   try {
-    if (imageFiles.length) {
-      $("#productFormStatus").textContent = "Uploading product gallery…";
-      for (const imageFile of imageFiles) {
-        const safeFileName = imageFile.name.replace(/[^a-zA-Z0-9._-]/g, "_").slice(-100) || "product-image";
-        const imageRef = storageRef(firebaseStorage, "product-images/" + id + "/" + Date.now() + "-" + safeFileName);
-        const uploaded = await uploadBytes(imageRef, imageFile, { contentType: imageFile.type });
-        product.galleryImages.push(await getDownloadURL(uploaded.ref));
+    let finalFeaturedUrl = featuredImageState.url || "";
+    if (featuredImageState.file) {
+      setFormFeedback("Uploading featured image…");
+      finalFeaturedUrl = await uploadImageToStorage(id, "featured", featuredImageState.file);
+    }
+
+    const finalGalleryOnly = [];
+    const newGalleryFiles = galleryItems.filter(item => item.type === "new");
+    let uploadedCount = 0;
+
+    for (const item of galleryItems) {
+      if (item.type === "existing" && item.url) {
+        finalGalleryOnly.push(item.url);
+      } else if (item.type === "new" && item.file) {
+        uploadedCount++;
+        setFormFeedback("Uploading gallery photo " + uploadedCount + " of " + newGalleryFiles.length + "…");
+        const url = await uploadImageToStorage(id, "gallery-" + uploadedCount, item.file);
+        finalGalleryOnly.push(url);
       }
     }
-    product.imageUrl = product.galleryImages.length ? product.galleryImages[0] : "";
-    $("#productFormStatus").textContent = "Saving to Firebase…";
+
+    const combined = [];
+    if (finalFeaturedUrl) combined.push(finalFeaturedUrl);
+    for (const url of finalGalleryOnly) {
+      if (url && !combined.includes(url)) combined.push(url);
+    }
+
+    product.imageUrl = combined[0] || "";
+    product.galleryImages = combined;
+
+    setFormFeedback("Saving laptop to Firebase…");
     const payload = { ...product };
     if (!form.elements.namedItem("id").value) payload.createdAt = serverTimestamp();
     await setDoc(doc(db, "products", id), payload, { merge: true });
@@ -539,7 +967,11 @@ $("#productForm").addEventListener("submit", async event => {
     await loadProducts();
     notify(product.active ? "Laptop saved and published to the public shop." : "Laptop saved as a hidden listing.");
   } catch (error) {
-    $("#productFormStatus").textContent = "Save failed: " + error.message;
+    setFormFeedback("Save failed: " + error.message, true);
+  } finally {
+    isSavingProduct = false;
+    $("#productSaveBtn").disabled = false;
+    $("#productQuickSave").disabled = false;
   }
 });
 

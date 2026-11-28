@@ -175,35 +175,226 @@
   </div>
 
   <dialog id="productDialog" class="admin-product-dialog">
-    <form id="productForm" method="dialog">
-      <div class="admin-dialog-head"><div><p class="admin-kicker">INVENTORY ITEM</p><h2 id="productDialogTitle">Add a laptop</h2><p>Saved listings appear in your public shop when published.</p></div><button type="button" id="closeProductDialog" class="admin-dialog-close" aria-label="Close">×</button></div>
-      <input type="hidden" name="id">
-      <div class="admin-dialog-grid">
-        <label class="admin-input-label">Brand<select name="brand"><option>Apple</option><option>Dell</option><option>HP</option><option>Lenovo</option><option>ASUS</option><option>Acer</option><option>Samsung</option><option>Other</option></select></label>
-        <label class="admin-input-label">Product name<input name="name" required maxlength="100" placeholder="MacBook Air M2"></label>
-        <label class="admin-input-label">Model / model code<input name="model" required maxlength="100" placeholder="A2681"></label>
-        <label class="admin-input-label">Processor / chip<input name="chip" required maxlength="100" placeholder="Apple M2 / Intel Core i5"></label>
-        <label class="admin-input-label">RAM (GB)<input name="ram" type="number" min="1" max="512" required></label>
-        <label class="admin-input-label">Storage (GB)<input name="storage" type="number" min="1" max="8192" required></label>
-        <label class="admin-input-label">Price (₹)<input name="price" type="number" min="0" required></label>
-        <label class="admin-input-label">Quantity<input name="qty" type="number" min="0" required></label>
-        <label class="admin-input-label">Condition<select name="condition"><option>Refurbished</option><option>Excellent</option><option>Good</option><option>Fair</option><option>New</option></select></label>
-        <label class="admin-input-label">Warranty<input name="warranty" maxlength="120" placeholder="Not specified"></label>
-        <input type="hidden" name="imageUrl">
-        <label class="admin-input-label">Display / screen<input name="screen" maxlength="140"></label>
-<label class="admin-input-label">Operating system<input name="os" maxlength="100"></label>
-<label class="admin-input-label">Battery health<input name="batteryHealth" maxlength="100"></label>
-<label class="admin-input-label">Battery cycle count<input name="cycleCount" maxlength="80"></label>
-<label class="admin-input-label">Serial number / unit ID<input name="serialNumber" maxlength="120"></label>
-<label class="admin-input-label">Repairs / replaced parts<input name="repairs" maxlength="240"></label>
-<label class="admin-input-label admin-span-2">Included accessories<input name="accessories" maxlength="300"></label>
-<label class="admin-input-label admin-span-2">Warranty / return terms<input name="returnPolicy" maxlength="300"></label>
-<label class="admin-input-label admin-span-2 admin-image-upload-label">Product gallery images<input name="imageFiles" type="file" multiple accept="image/jpeg,image/png,image/webp,image/avif"><small>Select multiple actual laptop photos, max 8 MB each. Existing photos remain while editing unless removed.</small><span class="admin-image-preview"><img id="productImagePreview" alt="Product preview" hidden><span id="productImagePreviewEmpty">No image selected yet</span></span><div id="productGalleryExisting" class="admin-gallery-existing"></div><div id="productGallerySelected" class="admin-gallery-selected"></div></label>
-        <label class="admin-input-label admin-span-2">Description<textarea name="desc" rows="3" maxlength="1000" placeholder="Battery health, included accessories, unit notes..."></textarea></label>
-        <label class="admin-input-label admin-span-2">Use cases (comma separated)<input name="use" value="Students, Office, Programming"></label>
-        <label class="admin-toggle-field"><input name="active" type="checkbox" checked><span><b>Publish on website</b><small>Visible in the public Shop catalogue</small></span></label>
+    <form id="productForm" novalidate>
+      <div class="admin-dialog-head">
+        <div>
+          <p class="admin-kicker">INVENTORY ITEM</p>
+          <h2 id="productDialogTitle">Add a laptop</h2>
+          <p id="productDialogSubtitle">Follow 3 quick steps to add a laptop to your live shop.</p>
+        </div>
+        <button type="button" id="closeProductDialog" class="admin-dialog-close" aria-label="Close">×</button>
       </div>
-      <div class="admin-dialog-actions"><span id="productFormStatus" class="admin-feedback" role="status" aria-live="polite"></span><button type="button" id="cancelProduct" class="admin-secondary-btn">Cancel</button><button type="submit" class="admin-primary-btn">Save laptop</button></div>
+
+      <nav class="admin-stepper" aria-label="Product form steps">
+        <button type="button" class="admin-step-tab active" data-step-target="1" aria-current="step">
+          <span class="step-badge">1</span>
+          <span class="step-meta"><b>Basics &amp; Price</b><small>Model, specs, stock</small></span>
+        </button>
+        <button type="button" class="admin-step-tab" data-step-target="2">
+          <span class="step-badge">2</span>
+          <span class="step-meta"><b>Photos</b><small>Featured &amp; gallery</small></span>
+        </button>
+        <button type="button" class="admin-step-tab" data-step-target="3">
+          <span class="step-badge">3</span>
+          <span class="step-meta"><b>Details &amp; Publish</b><small>Optional specs, live status</small></span>
+        </button>
+      </nav>
+
+      <input type="hidden" name="id">
+      <input type="hidden" name="imageUrl">
+
+      <!-- Step 1: Basics & Price -->
+      <section class="admin-step-panel" data-step-panel="1">
+        <div class="admin-dialog-grid">
+          <label class="admin-input-label">Brand <span class="req-mark">*</span>
+            <select name="brand" required>
+              <option>Apple</option>
+              <option>Dell</option>
+              <option>HP</option>
+              <option>Lenovo</option>
+              <option>ASUS</option>
+              <option>Acer</option>
+              <option>Samsung</option>
+              <option>Other</option>
+            </select>
+          </label>
+          <label class="admin-input-label">Laptop name <span class="req-mark">*</span>
+            <input name="name" required maxlength="100" placeholder="e.g. MacBook Air M2">
+          </label>
+          <label class="admin-input-label">Model / model code <span class="req-mark">*</span>
+            <input name="model" required maxlength="100" placeholder="e.g. A2681 or Latitude 5420">
+          </label>
+          <label class="admin-input-label">Processor / chip <span class="req-mark">*</span>
+            <input name="chip" required maxlength="100" placeholder="e.g. Apple M2 / Intel Core i5 11th Gen">
+          </label>
+
+          <div class="admin-input-label">
+            <span>RAM (GB) <span class="req-mark">*</span></span>
+            <input name="ram" type="number" min="1" max="512" required placeholder="8 or 16">
+            <div class="admin-quick-chips" data-chip-for="ram">
+              <button type="button" data-chip-value="8">8 GB</button>
+              <button type="button" data-chip-value="16">16 GB</button>
+              <button type="button" data-chip-value="32">32 GB</button>
+            </div>
+          </div>
+
+          <div class="admin-input-label">
+            <span>Storage (GB) <span class="req-mark">*</span></span>
+            <input name="storage" type="number" min="1" max="8192" required placeholder="256 or 512">
+            <div class="admin-quick-chips" data-chip-for="storage">
+              <button type="button" data-chip-value="256">256 GB</button>
+              <button type="button" data-chip-value="512">512 GB</button>
+              <button type="button" data-chip-value="1024">1 TB</button>
+            </div>
+          </div>
+
+          <label class="admin-input-label">Selling price (₹) <span class="req-mark">*</span>
+            <input name="price" type="number" min="0" required placeholder="e.g. 45000">
+          </label>
+          <label class="admin-input-label">Quantity in stock <span class="req-mark">*</span>
+            <input name="qty" type="number" min="0" value="1" required placeholder="1">
+          </label>
+
+          <label class="admin-input-label">Condition
+            <select name="condition">
+              <option>Excellent</option>
+              <option>Good</option>
+              <option>Fair</option>
+              <option>Refurbished</option>
+              <option>New</option>
+            </select>
+          </label>
+          <label class="admin-input-label">Warranty summary
+            <input name="warranty" maxlength="120" placeholder="e.g. 3 months store warranty">
+          </label>
+        </div>
+      </section>
+
+      <!-- Step 2: Featured Image & Product Gallery -->
+      <section class="admin-step-panel admin-hidden" data-step-panel="2">
+        <div class="admin-media-stack">
+          <div class="admin-upload-box admin-featured-box">
+            <div class="admin-upload-head">
+              <div>
+                <h3>Featured Image</h3>
+                <p>This is the main photo shown first on every product card and at the top of the laptop page.</p>
+              </div>
+              <span class="admin-field-tag">Primary photo</span>
+            </div>
+
+            <div class="admin-featured-layout">
+              <div class="admin-featured-preview" id="featuredPreviewWrap">
+                <img id="featuredImagePreview" alt="Featured laptop photo preview" hidden>
+                <div id="featuredImageEmpty" class="admin-featured-empty">
+                  <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+                    <rect x="3" y="4" width="18" height="16" rx="3"/>
+                    <circle cx="8.5" cy="9.5" r="1.5"/>
+                    <path d="m21 15-4.5-4.5a1.5 1.5 0 0 0-2.1 0L7 18"/>
+                  </svg>
+                  <span>No featured photo yet</span>
+                </div>
+              </div>
+
+              <div class="admin-featured-controls">
+                <label class="admin-dropzone" id="featuredDropzone">
+                  <input id="featuredImageInput" name="featuredImage" type="file" accept="image/jpeg,image/png,image/webp,image/avif">
+                  <span class="admin-dropzone-title">Choose Featured Image</span>
+                  <small>Click or drag a photo here · JPG, PNG, WEBP or AVIF (max 8 MB)</small>
+                </label>
+                <div class="admin-featured-meta">
+                  <span id="featuredImageLabel" class="admin-file-caption">Tip: Use a clean front-view photo of the laptop.</span>
+                  <button type="button" id="removeFeaturedImage" class="admin-mini-btn danger admin-hidden">Remove photo</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="admin-upload-box">
+            <div class="admin-upload-head">
+              <div>
+                <h3>Product Gallery Images</h3>
+                <p>Add extra photos (keyboard, lid, ports, screen, battery screen). Customers can swipe through these on the product page.</p>
+              </div>
+              <span class="admin-field-tag optional" id="galleryCountTag">0 extra photos</span>
+            </div>
+
+            <label class="admin-dropzone admin-dropzone-compact" id="galleryDropzone">
+              <input id="galleryImagesInput" name="galleryFiles" type="file" multiple accept="image/jpeg,image/png,image/webp,image/avif">
+              <span class="admin-dropzone-title">＋ Add Product Gallery Images</span>
+              <small>Select one or multiple photos at once · Max 8 MB each</small>
+            </label>
+
+            <div id="productGalleryGrid" class="admin-gallery-grid"></div>
+            <p id="productGalleryEmpty" class="admin-gallery-empty-note">No extra gallery photos added yet (optional).</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- Step 3: Extra Details & Publish -->
+      <section class="admin-step-panel admin-hidden" data-step-panel="3">
+        <div class="admin-dialog-grid">
+          <div class="admin-input-label admin-span-2">
+            <span>Best suited for <span class="admin-optional">click to select</span></span>
+            <div class="admin-use-chips" id="useCaseChips">
+              <button type="button" data-use="Students">Students</button>
+              <button type="button" data-use="Office">Office</button>
+              <button type="button" data-use="Programming">Programming</button>
+              <button type="button" data-use="Designing">Designing</button>
+              <button type="button" data-use="Video editing">Video editing</button>
+            </div>
+            <input type="hidden" name="use" value="Students, Office, Programming">
+          </div>
+
+          <label class="admin-input-label admin-span-2">Short description <span class="admin-optional">optional</span>
+            <textarea name="desc" rows="3" maxlength="1000" placeholder="Highlight key points like clean body, original charger included, smooth performance..."></textarea>
+          </label>
+
+          <details id="advancedSpecsDetails" class="admin-advanced-specs admin-span-2">
+            <summary>
+              <span><b>Additional unit &amp; technical details</b><small>Optional: display, OS, battery health, serial number, repairs &amp; accessories</small></span>
+              <span class="summary-toggle">Show / Hide</span>
+            </summary>
+            <div class="admin-dialog-grid admin-advanced-grid">
+              <label class="admin-input-label">Display / screen<input name="screen" maxlength="140" placeholder="e.g. 13.6-inch Liquid Retina"></label>
+              <label class="admin-input-label">Operating system<input name="os" maxlength="100" placeholder="e.g. macOS or Windows 11"></label>
+              <label class="admin-input-label">Battery health<input name="batteryHealth" maxlength="100" placeholder="e.g. 92% / Normal"></label>
+              <label class="admin-input-label">Battery cycle count<input name="cycleCount" maxlength="80" placeholder="e.g. 110 cycles"></label>
+              <label class="admin-input-label">Serial number / unit ID<input name="serialNumber" maxlength="120" placeholder="For in-store verification"></label>
+              <label class="admin-input-label">Repairs / replaced parts<input name="repairs" maxlength="240" placeholder="e.g. No repairs / Original parts"></label>
+              <label class="admin-input-label admin-span-2">Included accessories<input name="accessories" maxlength="300" placeholder="e.g. Original charger, power cable, laptop sleeve"></label>
+              <label class="admin-input-label admin-span-2">Warranty / return terms<input name="returnPolicy" maxlength="300" placeholder="e.g. 7-day testing replacement · store bill included"></label>
+            </div>
+          </details>
+
+          <div class="admin-review-strip admin-span-2" id="productReviewStrip">
+            <div class="admin-review-thumb" id="reviewThumb"></div>
+            <div class="admin-review-info">
+              <strong id="reviewName">Untitled laptop</strong>
+              <small id="reviewSpecs">—</small>
+            </div>
+            <div class="admin-review-price">
+              <strong id="reviewPrice">₹0</strong>
+              <small id="reviewPhotos">0 photos</small>
+            </div>
+          </div>
+
+          <label class="admin-toggle-field">
+            <input name="active" type="checkbox" checked>
+            <span><b>Publish on website right away</b><small>Uncheck to save privately as a Hidden draft</small></span>
+          </label>
+        </div>
+      </section>
+
+      <div class="admin-dialog-actions">
+        <span id="productFormStatus" class="admin-feedback" role="status" aria-live="polite"></span>
+        <div class="admin-dialog-btn-group">
+          <button type="button" id="cancelProduct" class="admin-secondary-btn">Cancel</button>
+          <button type="button" id="productPrevStep" class="admin-secondary-btn admin-hidden">← Back</button>
+          <button type="button" id="productQuickSave" class="admin-secondary-btn admin-hidden">Save now</button>
+          <button type="button" id="productNextStep" class="admin-primary-btn">Next: Photos →</button>
+          <button type="submit" id="productSaveBtn" class="admin-primary-btn admin-hidden">Save &amp; Publish</button>
+        </div>
+      </div>
     </form>
   </dialog>
 
