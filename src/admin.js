@@ -301,17 +301,107 @@ function productStatus(product) {
   return '<span class="admin-status-pill status-live">Published</span>';
 }
 
-function productThumb(product) {
-  return product.imageUrl
-    ? '<img class="admin-product-thumb" src="' + esc(product.imageUrl) + '" alt="" loading="lazy">'
-    : '<span class="admin-product-thumb" aria-hidden="true"></span>';
+const REF_ATLASES = {
+  "macbook-air-m1": { file: "/images/products/atlas-air.png", cols: 2, rows: 2, w: 1254, h: 1254, labels: ["Front view", "Closed lid", "Keyboard view", "Left side"], regions: [[0,100,670,520],[670,100,584,520],[0,640,690,560],[690,627,564,573]] },
+  "macbook-pro-m1": { file: "/images/products/atlas-pro.png", cols: 2, rows: 2, w: 1254, h: 1254, labels: ["Front view", "Closed lid", "Keyboard view", "Left side"] },
+  "macbook-air-m2": { file: "/images/products/atlas-m2.png", cols: 2, rows: 1, w: 1774, h: 887, labels: ["Front view", "Keyboard view"] },
+  "dell-latitude-5420": { file: "/images/products/atlas-dell.png", cols: 2, rows: 2, w: 1254, h: 1254, labels: ["Left angle", "Right angle", "Front view", "Rear view"], regions: [[0,0,640,700],[640,0,614,700],[0,710,650,544],[650,710,604,544]] },
+  "hp-elitebook-840": { file: "/images/products/atlas-hp.png", cols: 2, rows: 2, w: 1254, h: 1254, labels: ["Front view", "Keyboard detail", "Rear angle", "Left side"], regions: [[0,0,650,627],[650,0,604,627],[0,627,650,627],[650,627,604,627]] },
+  "lenovo-thinkpad-t14": { file: "/images/products/atlas-lenovo.png", cols: 2, rows: 2, w: 1254, h: 1254, labels: ["Front view", "Left side", "Rear angle", "Front angle"] }
+};
+
+function resolveAtlasKey(product) {
+  if (!product) return "macbook-air-m1";
+  if (REF_ATLASES[product.id]) return product.id;
+  const brand = String(product.brand || "").toLowerCase();
+  const name = String(product.name || "").toLowerCase();
+  const chip = String(product.chip || "").toLowerCase();
+  if (brand === "apple" || name.includes("macbook")) {
+    if (chip.includes("m2") || name.includes("m2")) return "macbook-air-m2";
+    if (name.includes("pro")) return "macbook-pro-m1";
+    return "macbook-air-m1";
+  }
+  if (brand === "hp" || name.includes("elitebook") || name.includes("hp")) return "hp-elitebook-840";
+  if (brand === "lenovo" || name.includes("thinkpad")) return "lenovo-thinkpad-t14";
+  return "dell-latitude-5420";
 }
 
-function productNameCell(product) {
-  return '<div class="admin-product-cell">' + productThumb(product) +
+function spriteThumbMarkup(atlasKey, index = 0, alt = "") {
+  const g = REF_ATLASES[atlasKey] || REF_ATLASES["macbook-air-m1"];
+  const idx = index % g.labels.length;
+  const region = g.regions?.[idx] || [
+    (idx % g.cols) * (g.w / g.cols),
+    Math.floor(idx / g.cols) * (g.h / g.rows),
+    g.w / g.cols,
+    g.h / g.rows
+  ];
+  const [x, y, rw, rh] = region;
+  const ratio = rw / rh;
+  return '<span class="admin-photo-sprite"><span class="admin-photo-crop" style="--photo-ratio:' + ratio + ';aspect-ratio:' + rw + '/' + rh + '">' +
+    '<img src="' + g.file + '" alt="' + esc(alt || g.labels[idx]) + '" loading="lazy" style="width:' + (g.w / rw * 100) + '%;height:' + (g.h / rh * 100) + '%;left:' + (-x / rw * 100) + '%;top:' + (-y / rh * 100) + '%">' +
+    '</span></span>';
+}
+
+function getUploadedPhotos(product) {
+  const list = [];
+  if (product?.imageUrl) list.push(product.imageUrl);
+  if (Array.isArray(product?.galleryImages)) {
+    for (const url of product.galleryImages) {
+      if (url && !list.includes(url)) list.push(url);
+    }
+  }
+  return list;
+}
+
+function productThumb(product) {
+  const uploaded = getUploadedPhotos(product);
+  if (uploaded.length) {
+    return '<img src="' + esc(uploaded[0]) + '" alt="' + esc(product.name || "Laptop") + '" loading="lazy">';
+  }
+  return spriteThumbMarkup(resolveAtlasKey(product), 0, product.name || "Laptop");
+}
+
+function productNameCell(product, clickablePhotos = false) {
+  const thumbInner = productThumb(product);
+  const thumbHtml = clickablePhotos
+    ? '<button type="button" class="admin-product-thumb-btn" data-edit-photos="' + esc(product.id) + '" title="Manage Featured & Gallery photos">' + thumbInner + '</button>'
+    : '<span class="admin-product-thumb-btn" aria-hidden="true">' + thumbInner + '</span>';
+  return '<div class="admin-product-cell">' + thumbHtml +
     '<span><strong>' + esc(product.name || "Untitled laptop") + '</strong><small>' +
     esc(product.brand || "Laptop") + (product.model ? " · " + esc(product.model) : "") +
     '</small></span></div>';
+}
+
+function productGalleryCell(product) {
+  const uploaded = getUploadedPhotos(product);
+  if (uploaded.length) {
+    const extra = uploaded.slice(1);
+    const previewList = extra.length ? extra : uploaded;
+    const shown = previewList.slice(0, 3);
+    const remaining = previewList.length - shown.length;
+    const thumbs = shown.map((url, idx) =>
+      '<span class="admin-gallery-mini"><img src="' + esc(url) + '" alt="Gallery ' + (idx + 1) + '" loading="lazy"></span>'
+    ).join("") + (remaining > 0 ? '<span class="admin-gallery-more">+' + remaining + '</span>' : '');
+    const metaText = extra.length
+      ? "Uploaded · 1 featured + " + extra.length + " gallery"
+      : "Uploaded · Featured photo only";
+    return '<button type="button" class="admin-gallery-cell-btn" data-edit-photos="' + esc(product.id) + '" title="Click to manage photos">' +
+      '<div class="admin-gallery-strip">' + thumbs + '</div>' +
+      '<span class="admin-gallery-mini-meta uploaded">' + metaText + '</span>' +
+      '</button>';
+  }
+
+  const atlasKey = resolveAtlasKey(product);
+  const g = REF_ATLASES[atlasKey];
+  const extraCount = Math.max(0, g.labels.length - 1);
+  const shownIndexes = g.labels.slice(1, 4).map((_, i) => i + 1);
+  const thumbs = shownIndexes.map(idx =>
+    '<span class="admin-gallery-mini">' + spriteThumbMarkup(atlasKey, idx, g.labels[idx]) + '</span>'
+  ).join("");
+  return '<button type="button" class="admin-gallery-cell-btn" data-edit-photos="' + esc(product.id) + '" title="Click to upload actual laptop photos">' +
+    '<div class="admin-gallery-strip">' + thumbs + '</div>' +
+    '<span class="admin-gallery-mini-meta">Default (' + (extraCount + 1) + ') · Upload photos →</span>' +
+    '</button>';
 }
 
 function renderDashboard() {
@@ -328,7 +418,7 @@ function renderRecent() {
   const recent = [...products].sort((a, b) => updatedTime(b) - updatedTime(a)).slice(0, 6);
   $("#recentRows").innerHTML = recent.map(product => `
     <tr>
-      <td>${productNameCell(product)}</td>
+      <td>${productNameCell(product, false)}</td>
       <td>${esc(product.ram || "—")} GB / ${esc(product.storage || "—")} GB<br><small>${esc(product.chip || "Processor not set")}</small></td>
       <td><strong>${money(product.price)}</strong></td>
       <td>${productStatus(product)}</td>
@@ -352,7 +442,8 @@ function renderInventory() {
   $("#inventoryCount").textContent = filtered.length + " of " + products.length + " listings";
   $("#productRows").innerHTML = filtered.map(product => `
     <tr>
-      <td>${productNameCell(product)}</td>
+      <td>${productNameCell(product, true)}</td>
+      <td>${productGalleryCell(product)}</td>
       <td>${esc(product.ram || "—")} GB RAM · ${esc(product.storage || "—")} GB<br><small>${esc(product.chip || "Processor not set")} · ${esc(product.condition || "Condition not set")}</small></td>
       <td><strong>${Number(product.qty || 0).toLocaleString("en-IN")}</strong></td>
       <td><strong>${money(product.price)}</strong></td>
@@ -371,14 +462,19 @@ $("#inventorySearch").addEventListener("input", renderInventory);
 $("#inventoryFilter").addEventListener("change", renderInventory);
 
 $("#productRows").addEventListener("click", async event => {
-  const button = event.target.closest("button[data-edit],button[data-toggle],button[data-delete]");
+  const button = event.target.closest("button[data-edit],button[data-edit-photos],button[data-toggle],button[data-delete]");
   if (!button) return;
-  const id = button.dataset.edit || button.dataset.toggle || button.dataset.delete;
+  const id = button.dataset.edit || button.dataset.editPhotos || button.dataset.toggle || button.dataset.delete;
   const product = products.find(item => item.id === id);
   if (!product) return;
 
+  if (button.dataset.editPhotos) {
+    openProductDialog(product, 3);
+    return;
+  }
+
   if (button.dataset.edit) {
-    openProductDialog(product);
+    openProductDialog(product, 1);
     return;
   }
 
@@ -406,12 +502,30 @@ $("#productRows").addEventListener("click", async event => {
 
 const ALLOWED_IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp", "image/avif"];
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
+const TOTAL_STEPS = 4;
+const STEP_LABELS = {
+  1: "STEP 1 OF 4 · LAPTOP BASICS",
+  2: "STEP 2 OF 4 · SPECS & PRICING",
+  3: "STEP 3 OF 4 · FEATURED & GALLERY PHOTOS",
+  4: "STEP 4 OF 4 · DETAILS & PUBLISH"
+};
 
 let currentProductStep = 1;
 let isEditingProduct = false;
+let editingProductRef = null;
 let featuredImageState = { url: "", file: null, objectUrl: "" };
 let galleryItems = []; // Array<{ type: "existing" | "new", url: string, file?: File, name?: string }>
 let isSavingProduct = false;
+
+function currentDraftForAtlas() {
+  const form = $("#productForm");
+  return {
+    id: editingProductRef?.id || "",
+    brand: String(form.elements.namedItem("brand")?.value || editingProductRef?.brand || ""),
+    name: String(form.elements.namedItem("name")?.value || editingProductRef?.name || ""),
+    chip: String(form.elements.namedItem("chip")?.value || editingProductRef?.chip || "")
+  };
+}
 
 function setFormFeedback(message = "", isError = false) {
   const el = $("#productFormStatus");
@@ -441,24 +555,42 @@ function validateImageFile(file) {
 
 function renderFeaturedImage() {
   const preview = $("#featuredImagePreview");
+  const fallbackSprite = $("#featuredFallbackSprite");
   const empty = $("#featuredImageEmpty");
   const removeBtn = $("#removeFeaturedImage");
   const label = $("#featuredImageLabel");
+  const tag = $("#featuredSourceTag");
   const activeUrl = featuredImageState.objectUrl || featuredImageState.url;
 
   if (activeUrl) {
     preview.src = activeUrl;
     preview.hidden = false;
+    fallbackSprite.hidden = true;
+    fallbackSprite.innerHTML = "";
     empty.hidden = true;
     removeBtn.classList.remove("admin-hidden");
+    tag.textContent = featuredImageState.file ? "New primary photo" : "Uploaded primary photo";
     label.textContent = featuredImageState.file
       ? "Selected: " + featuredImageState.file.name
       : "Current saved featured photo";
+  } else if (isEditingProduct) {
+    const atlasKey = resolveAtlasKey(currentDraftForAtlas());
+    preview.removeAttribute("src");
+    preview.hidden = true;
+    fallbackSprite.innerHTML = spriteThumbMarkup(atlasKey, 0, "Default reference photo");
+    fallbackSprite.hidden = false;
+    empty.hidden = true;
+    removeBtn.classList.add("admin-hidden");
+    tag.textContent = "Default website photo";
+    label.textContent = "Showing default photo on website — upload an actual photo above to replace it.";
   } else {
     preview.removeAttribute("src");
     preview.hidden = true;
+    fallbackSprite.hidden = true;
+    fallbackSprite.innerHTML = "";
     empty.hidden = false;
     removeBtn.classList.add("admin-hidden");
+    tag.textContent = "Primary photo";
     label.textContent = "Tip: Use a clean front-view photo of the laptop.";
   }
 }
@@ -467,11 +599,12 @@ function renderGalleryGrid() {
   const grid = $("#productGalleryGrid");
   const emptyNote = $("#productGalleryEmpty");
   const countTag = $("#galleryCountTag");
+  const defaultsWrap = $("#productGalleryDefaults");
+  const defaultsThumbs = $("#productGalleryDefaultThumbs");
   grid.innerHTML = "";
 
   const total = galleryItems.length;
-  countTag.textContent = total === 1 ? "1 extra photo" : total + " extra photos";
-  emptyNote.classList.toggle("admin-hidden", total > 0);
+  countTag.textContent = total === 1 ? "1 gallery photo" : total + " gallery photos";
 
   galleryItems.forEach((item, index) => {
     const card = document.createElement("div");
@@ -509,6 +642,23 @@ function renderGalleryGrid() {
     card.append(imgWrap, meta, actions);
     grid.append(card);
   });
+
+  const hasCustomMedia = Boolean(featuredImageState.objectUrl || featuredImageState.url || total > 0);
+  if (isEditingProduct && !hasCustomMedia) {
+    const atlasKey = resolveAtlasKey(currentDraftForAtlas());
+    const g = REF_ATLASES[atlasKey];
+    defaultsThumbs.innerHTML = g.labels.slice(1).map((lbl, i) =>
+      '<div class="admin-default-thumb-card"><div class="admin-default-thumb-box">' +
+      spriteThumbMarkup(atlasKey, i + 1, lbl) +
+      '</div><small>' + esc(lbl) + '</small></div>'
+    ).join("");
+    defaultsWrap.classList.remove("admin-hidden");
+    emptyNote.classList.add("admin-hidden");
+  } else {
+    defaultsWrap.classList.add("admin-hidden");
+    defaultsThumbs.innerHTML = "";
+    emptyNote.classList.toggle("admin-hidden", total > 0);
+  }
 }
 
 function syncQuickChips() {
@@ -563,7 +713,7 @@ function updateReviewSummary() {
   const featuredUrl = featuredImageState.objectUrl || featuredImageState.url;
   const photoCount = (featuredUrl ? 1 : 0) + galleryItems.length;
   $("#reviewPhotos").textContent = photoCount === 0
-    ? "No photos"
+    ? (isEditingProduct ? "Default reference photos" : "No photos yet")
     : (featuredUrl ? "1 featured" : "0 featured") + (galleryItems.length ? " + " + galleryItems.length + " gallery" : "");
 
   const thumb = $("#reviewThumb");
@@ -572,21 +722,20 @@ function updateReviewSummary() {
   } else if (galleryItems[0]?.url) {
     thumb.innerHTML = '<img src="' + esc(galleryItems[0].url) + '" alt="">';
   } else {
-    thumb.textContent = "No photo";
+    thumb.innerHTML = spriteThumbMarkup(resolveAtlasKey(currentDraftForAtlas()), 0, name);
   }
 }
 
 function validateStep(step) {
-  if (step === 1) {
-    const panel = $('[data-step-panel="1"]');
-    const fields = [...panel.querySelectorAll("input[required], select[required]")];
-    for (const field of fields) {
-      if (!field.checkValidity()) {
-        field.reportValidity();
-        field.focus();
-        setFormFeedback("Please fill in the required fields before continuing.", true);
-        return false;
-      }
+  const panel = $('[data-step-panel="' + step + '"]');
+  if (!panel) return true;
+  const fields = [...panel.querySelectorAll("input[required], select[required]")];
+  for (const field of fields) {
+    if (!field.checkValidity()) {
+      field.reportValidity();
+      field.focus();
+      setFormFeedback("Please fill in the required fields in Step " + step + " before continuing.", true);
+      return false;
     }
   }
   setFormFeedback("");
@@ -594,7 +743,7 @@ function validateStep(step) {
 }
 
 function setProductStep(step) {
-  currentProductStep = Math.max(1, Math.min(3, step));
+  currentProductStep = Math.max(1, Math.min(TOTAL_STEPS, step));
   $$("[data-step-panel]").forEach(panel => {
     panel.classList.toggle("admin-hidden", Number(panel.dataset.stepPanel) !== currentProductStep);
   });
@@ -607,14 +756,22 @@ function setProductStep(step) {
     else tab.removeAttribute("aria-current");
   });
 
-  $("#productPrevStep").classList.toggle("admin-hidden", currentProductStep === 1);
-  $("#productNextStep").classList.toggle("admin-hidden", currentProductStep === 3);
-  $("#productSaveBtn").classList.toggle("admin-hidden", currentProductStep !== 3);
-  $("#productQuickSave").classList.toggle("admin-hidden", !isEditingProduct || currentProductStep === 3);
+  $("#productStepIndicator").textContent = STEP_LABELS[currentProductStep];
+  $("#productStepBar").style.width = (currentProductStep / TOTAL_STEPS * 100) + "%";
 
-  if (currentProductStep === 1) $("#productNextStep").textContent = "Next: Photos →";
-  if (currentProductStep === 2) $("#productNextStep").textContent = "Next: Details & Publish →";
+  $("#productPrevStep").classList.toggle("admin-hidden", currentProductStep === 1);
+  $("#productNextStep").classList.toggle("admin-hidden", currentProductStep === TOTAL_STEPS);
+  $("#productSaveBtn").classList.toggle("admin-hidden", currentProductStep !== TOTAL_STEPS);
+  $("#productQuickSave").classList.toggle("admin-hidden", !isEditingProduct || currentProductStep === TOTAL_STEPS);
+
+  if (currentProductStep === 1) $("#productNextStep").textContent = "Next: Specs & Price →";
+  if (currentProductStep === 2) $("#productNextStep").textContent = "Next: Photos →";
   if (currentProductStep === 3) {
+    renderFeaturedImage();
+    renderGalleryGrid();
+    $("#productNextStep").textContent = "Next: Details & Publish →";
+  }
+  if (currentProductStep === 4) {
     updateReviewSummary();
     updateSaveButtonLabel();
   }
@@ -634,6 +791,7 @@ function setFeaturedFile(file) {
     objectUrl: URL.createObjectURL(file)
   };
   renderFeaturedImage();
+  renderGalleryGrid();
   setFormFeedback("Featured image ready to upload.");
 }
 
@@ -665,7 +823,14 @@ function addGalleryFiles(fileList) {
 $$("[data-step-target]").forEach(tab => {
   tab.addEventListener("click", () => {
     const target = Number(tab.dataset.stepTarget);
-    if (target > currentProductStep && currentProductStep === 1 && !validateStep(1)) return;
+    if (target > currentProductStep) {
+      for (let s = currentProductStep; s < target; s++) {
+        if (!validateStep(s)) {
+          setProductStep(s);
+          return;
+        }
+      }
+    }
     setProductStep(target);
   });
 });
@@ -681,9 +846,11 @@ $("#productPrevStep").addEventListener("click", () => {
 });
 
 $("#productQuickSave").addEventListener("click", () => {
-  if (!validateStep(1)) {
-    setProductStep(1);
-    return;
+  for (const s of [1, 2]) {
+    if (!validateStep(s)) {
+      setProductStep(s);
+      return;
+    }
   }
   $("#productForm").requestSubmit();
 });
@@ -737,7 +904,8 @@ $("#removeFeaturedImage").addEventListener("click", () => {
   if (featuredImageState.objectUrl) URL.revokeObjectURL(featuredImageState.objectUrl);
   featuredImageState = { url: "", file: null, objectUrl: "" };
   renderFeaturedImage();
-  setFormFeedback("Featured image removed.");
+  renderGalleryGrid();
+  setFormFeedback("Uploaded featured image removed.");
 });
 
 // Gallery multi-image picker + promote/remove actions
@@ -807,11 +975,12 @@ function wireDropzone(selector, onFiles) {
 wireDropzone("#featuredDropzone", files => setFeaturedFile(files[0]));
 wireDropzone("#galleryDropzone", files => addGalleryFiles(files));
 
-function openProductDialog(product = null) {
+function openProductDialog(product = null, startStep = 1) {
   revokePreviewUrls();
   const form = $("#productForm");
   form.reset();
   isEditingProduct = Boolean(product);
+  editingProductRef = product || null;
   isSavingProduct = false;
 
   form.elements.namedItem("id").value = product?.id || "";
@@ -821,7 +990,7 @@ function openProductDialog(product = null) {
   $("#productDialogTitle").textContent = product ? "Edit laptop" : "Add a laptop";
   $("#productDialogSubtitle").textContent = product
     ? "Jump to any step to update pricing, photos, or unit details."
-    : "Follow 3 quick steps to add a laptop to your live shop.";
+    : "Follow 4 quick steps to add a laptop to your live shop.";
   setFormFeedback("");
 
   const existingFeatured = product?.imageUrl || (Array.isArray(product?.galleryImages) ? product.galleryImages[0] : "") || "";
@@ -855,7 +1024,7 @@ function openProductDialog(product = null) {
   renderGalleryGrid();
   syncQuickChips();
   updateSaveButtonLabel();
-  setProductStep(1);
+  setProductStep(startStep);
   $("#productDialog").showModal();
 }
 
@@ -866,7 +1035,7 @@ $("#productDialog").addEventListener("close", revokePreviewUrls);
 $("#closeProductDialog").addEventListener("click", closeProductDialog);
 $("#cancelProduct").addEventListener("click", closeProductDialog);
 $("#productForm").addEventListener("keydown", event => {
-  if (event.key === "Enter" && event.target.tagName !== "TEXTAREA" && event.target.tagName !== "BUTTON" && currentProductStep < 3) {
+  if (event.key === "Enter" && event.target.tagName !== "TEXTAREA" && event.target.tagName !== "BUTTON" && currentProductStep < TOTAL_STEPS) {
     event.preventDefault();
     if (validateStep(currentProductStep)) setProductStep(currentProductStep + 1);
   }
@@ -882,9 +1051,11 @@ async function uploadImageToStorage(productId, prefix, file) {
 $("#productForm").addEventListener("submit", async event => {
   event.preventDefault();
   if (isSavingProduct) return;
-  if (!validateStep(1)) {
-    setProductStep(1);
-    return;
+  for (const s of [1, 2]) {
+    if (!validateStep(s)) {
+      setProductStep(s);
+      return;
+    }
   }
 
   const form = event.currentTarget;

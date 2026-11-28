@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="admin.css">
+  <link rel="stylesheet" href="admin.css?v=3">
 </head>
 <body class="admin-page">
   <main class="admin-auth-shell">
@@ -113,7 +113,7 @@
           <span id="inventoryCount" class="admin-result-count">Loading listings…</span>
         </div>
         <section class="admin-surface">
-          <div class="admin-table-wrap"><table class="admin-table admin-inventory-table"><thead><tr><th>PRODUCT</th><th>SPECIFICATIONS</th><th>QUANTITY</th><th>PRICE</th><th>WEBSITE STATUS</th><th>ACTIONS</th></tr></thead><tbody id="productRows"></tbody></table></div>
+          <div class="admin-table-wrap"><table class="admin-table admin-inventory-table"><thead><tr><th>PRODUCT (FEATURED)</th><th>PRODUCT GALLERY</th><th>SPECIFICATIONS</th><th>QUANTITY</th><th>PRICE</th><th>WEBSITE STATUS</th><th>ACTIONS</th></tr></thead><tbody id="productRows"></tbody></table></div>
           <div id="inventoryEmpty" class="admin-empty admin-hidden"><div>▤</div><b>No laptops found</b><span>Try another search or add a new product.</span></div>
         </section>
         <p class="admin-footnote">Tip: switch a listing to Hidden to remove it from the public shop without deleting its product details.</p>
@@ -178,32 +178,40 @@
     <form id="productForm" novalidate>
       <div class="admin-dialog-head">
         <div>
-          <p class="admin-kicker">INVENTORY ITEM</p>
+          <p class="admin-kicker" id="productStepIndicator">STEP 1 OF 4 · LAPTOP BASICS</p>
           <h2 id="productDialogTitle">Add a laptop</h2>
-          <p id="productDialogSubtitle">Follow 3 quick steps to add a laptop to your live shop.</p>
+          <p id="productDialogSubtitle">Follow 4 quick steps to add a laptop to your live shop.</p>
         </div>
         <button type="button" id="closeProductDialog" class="admin-dialog-close" aria-label="Close">×</button>
+      </div>
+
+      <div class="admin-step-progress" aria-hidden="true">
+        <div class="admin-step-progress-bar" id="productStepBar" style="width:25%"></div>
       </div>
 
       <nav class="admin-stepper" aria-label="Product form steps">
         <button type="button" class="admin-step-tab active" data-step-target="1" aria-current="step">
           <span class="step-badge">1</span>
-          <span class="step-meta"><b>Basics &amp; Price</b><small>Model, specs, stock</small></span>
+          <span class="step-meta"><b>Basics</b><small>Brand &amp; model</small></span>
         </button>
         <button type="button" class="admin-step-tab" data-step-target="2">
           <span class="step-badge">2</span>
-          <span class="step-meta"><b>Photos</b><small>Featured &amp; gallery</small></span>
+          <span class="step-meta"><b>Specs &amp; Price</b><small>RAM, SSD, price</small></span>
         </button>
         <button type="button" class="admin-step-tab" data-step-target="3">
           <span class="step-badge">3</span>
-          <span class="step-meta"><b>Details &amp; Publish</b><small>Optional specs, live status</small></span>
+          <span class="step-meta"><b>Photos</b><small>Featured &amp; gallery</small></span>
+        </button>
+        <button type="button" class="admin-step-tab" data-step-target="4">
+          <span class="step-badge">4</span>
+          <span class="step-meta"><b>Publish</b><small>Extra details</small></span>
         </button>
       </nav>
 
       <input type="hidden" name="id">
       <input type="hidden" name="imageUrl">
 
-      <!-- Step 1: Basics & Price -->
+      <!-- Step 1: Basics -->
       <section class="admin-step-panel" data-step-panel="1">
         <div class="admin-dialog-grid">
           <label class="admin-input-label">Brand <span class="req-mark">*</span>
@@ -227,7 +235,12 @@
           <label class="admin-input-label">Processor / chip <span class="req-mark">*</span>
             <input name="chip" required maxlength="100" placeholder="e.g. Apple M2 / Intel Core i5 11th Gen">
           </label>
+        </div>
+      </section>
 
+      <!-- Step 2: Specs & Price -->
+      <section class="admin-step-panel admin-hidden" data-step-panel="2">
+        <div class="admin-dialog-grid">
           <div class="admin-input-label">
             <span>RAM (GB) <span class="req-mark">*</span></span>
             <input name="ram" type="number" min="1" max="512" required placeholder="8 or 16">
@@ -270,21 +283,22 @@
         </div>
       </section>
 
-      <!-- Step 2: Featured Image & Product Gallery -->
-      <section class="admin-step-panel admin-hidden" data-step-panel="2">
+      <!-- Step 3: Featured Image & Product Gallery -->
+      <section class="admin-step-panel admin-hidden" data-step-panel="3">
         <div class="admin-media-stack">
           <div class="admin-upload-box admin-featured-box">
             <div class="admin-upload-head">
               <div>
                 <h3>Featured Image</h3>
-                <p>This is the main photo shown first on every product card and at the top of the laptop page.</p>
+                <p>Shown first on every shop card, inventory list and top of the laptop page.</p>
               </div>
-              <span class="admin-field-tag">Primary photo</span>
+              <span class="admin-field-tag" id="featuredSourceTag">Primary photo</span>
             </div>
 
             <div class="admin-featured-layout">
               <div class="admin-featured-preview" id="featuredPreviewWrap">
                 <img id="featuredImagePreview" alt="Featured laptop photo preview" hidden>
+                <div id="featuredFallbackSprite" class="admin-featured-sprite" hidden></div>
                 <div id="featuredImageEmpty" class="admin-featured-empty">
                   <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
                     <rect x="3" y="4" width="18" height="16" rx="3"/>
@@ -298,12 +312,12 @@
               <div class="admin-featured-controls">
                 <label class="admin-dropzone" id="featuredDropzone">
                   <input id="featuredImageInput" name="featuredImage" type="file" accept="image/jpeg,image/png,image/webp,image/avif">
-                  <span class="admin-dropzone-title">Choose Featured Image</span>
+                  <span class="admin-dropzone-title">Upload Featured Image</span>
                   <small>Click or drag a photo here · JPG, PNG, WEBP or AVIF (max 8 MB)</small>
                 </label>
                 <div class="admin-featured-meta">
                   <span id="featuredImageLabel" class="admin-file-caption">Tip: Use a clean front-view photo of the laptop.</span>
-                  <button type="button" id="removeFeaturedImage" class="admin-mini-btn danger admin-hidden">Remove photo</button>
+                  <button type="button" id="removeFeaturedImage" class="admin-mini-btn danger admin-hidden">Remove uploaded</button>
                 </div>
               </div>
             </div>
@@ -313,9 +327,9 @@
             <div class="admin-upload-head">
               <div>
                 <h3>Product Gallery Images</h3>
-                <p>Add extra photos (keyboard, lid, ports, screen, battery screen). Customers can swipe through these on the product page.</p>
+                <p>Add extra angles (keyboard, lid, ports, display). Customers can browse these on the product page.</p>
               </div>
-              <span class="admin-field-tag optional" id="galleryCountTag">0 extra photos</span>
+              <span class="admin-field-tag optional" id="galleryCountTag">0 gallery photos</span>
             </div>
 
             <label class="admin-dropzone admin-dropzone-compact" id="galleryDropzone">
@@ -325,13 +339,17 @@
             </label>
 
             <div id="productGalleryGrid" class="admin-gallery-grid"></div>
+            <div id="productGalleryDefaults" class="admin-default-gallery admin-hidden">
+              <div class="admin-default-gallery-head">Default reference gallery shown on website (upload above to replace):</div>
+              <div id="productGalleryDefaultThumbs" class="admin-default-gallery-thumbs"></div>
+            </div>
             <p id="productGalleryEmpty" class="admin-gallery-empty-note">No extra gallery photos added yet (optional).</p>
           </div>
         </div>
       </section>
 
-      <!-- Step 3: Extra Details & Publish -->
-      <section class="admin-step-panel admin-hidden" data-step-panel="3">
+      <!-- Step 4: Extra Details & Publish -->
+      <section class="admin-step-panel admin-hidden" data-step-panel="4">
         <div class="admin-dialog-grid">
           <div class="admin-input-label admin-span-2">
             <span>Best suited for <span class="admin-optional">click to select</span></span>
@@ -391,13 +409,13 @@
           <button type="button" id="cancelProduct" class="admin-secondary-btn">Cancel</button>
           <button type="button" id="productPrevStep" class="admin-secondary-btn admin-hidden">← Back</button>
           <button type="button" id="productQuickSave" class="admin-secondary-btn admin-hidden">Save now</button>
-          <button type="button" id="productNextStep" class="admin-primary-btn">Next: Photos →</button>
+          <button type="button" id="productNextStep" class="admin-primary-btn">Next: Specs &amp; Price →</button>
           <button type="submit" id="productSaveBtn" class="admin-primary-btn admin-hidden">Save &amp; Publish</button>
         </div>
       </div>
     </form>
   </dialog>
 
-  <script type="module" src="admin.js"></script>
+  <script type="module" src="admin.js?v=3"></script>
 </body>
 </html>
