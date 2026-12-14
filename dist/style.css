@@ -72,12 +72,18 @@
 .topbar-admin-link:hover,.topbar-admin-link:focus-visible{background:#ffffff18;border-color:#a8bad7;color:#fff!important}
 @media(max-width:600px){.topbar{align-items:center;gap:12px}.topbar>span:nth-child(2),.topbar>a[data-site-link="maps"]{display:none}.topbar-admin-link{margin-left:auto}}
 
-/* AMC Infotech — transparent horizontal brand logo */
-.header-main .brand,.footer-top .brand{display:flex;flex-direction:row;align-items:center;min-width:0;line-height:1}
-.header-main .brand{width:clamp(220px,24vw,280px);flex-shrink:0}
-.brand .brand-logo{display:block;width:100%;height:auto;object-fit:contain}
-.footer-top .brand{width:100%;max-width:280px}
-.header-main .global-search{min-width:0}
-@media(max-width:800px){.header-main .brand{width:clamp(175px,29vw,220px)}}
-@media(max-width:600px){.header-main .brand{width:clamp(145px,48vw,210px)}.footer-top .brand{grid-column:1/-1;width:min(260px,100%)}}
-@media(max-width:350px){.header-main .brand{width:145px}.header-main .header-actions{gap:5px}}
+/* AMC Infotech — compact storefront brand and full footer logo */
+.header-main{gap:28px}
+.header-main .brand--header{display:flex;flex-direction:row;align-items:center;gap:12px;flex:0 0 auto;width:auto;min-width:0;line-height:1}
+.brand--header .brand-mark{display:grid;place-items:center;flex:0 0 58px;width:58px;height:58px;border-radius:16px;background:linear-gradient(145deg,#155dfc,#08a8e6);color:#fff;font:800 21px/1 'Manrope',sans-serif;letter-spacing:-1px;box-shadow:0 5px 15px #155dfc25}
+.brand--header .brand-copy{display:flex;flex-direction:column;min-width:0;gap:6px}
+.brand--header .brand-copy strong{font:800 22px/1.1 'Manrope',sans-serif;letter-spacing:-.9px;color:#10243f;white-space:nowrap}
+.brand--header .brand-copy small{margin:0;font:700 10px/1.2 'DM Sans',sans-serif;letter-spacing:.12em;text-transform:uppercase;color:#5f6e87}
+.header-main .global-search{flex:1 1 auto;min-width:0}
+.header-main .header-actions{flex-shrink:0}
+.footer-top .brand--footer{display:block;width:100%;max-width:280px;min-width:0}
+.brand--footer .brand-logo{display:block;width:100%;height:auto;object-fit:contain}
+@media(max-width:1100px){.header-main{gap:20px}.brand--header .brand-mark{width:50px;height:50px;flex-basis:50px;font-size:19px;border-radius:14px}.brand--header .brand-copy strong{font-size:19px}.brand--header .brand-copy small{font-size:9px}}
+@media(max-width:800px){.header-main .brand--header{gap:9px}.brand--header .brand-copy strong{font-size:17px;letter-spacing:-.6px}.brand--header .brand-mark{width:44px;height:44px;flex-basis:44px;font-size:17px;border-radius:12px}.brand--header .brand-copy small{letter-spacing:.08em}}
+@media(max-width:600px){header .header-main{height:auto!important;flex-wrap:wrap;gap:12px!important;padding-block:12px 10px}.header-main .brand--header{flex:1 1 0;width:auto;max-width:100%;gap:9px}.brand--header .brand-copy strong{white-space:normal;font-size:17px;line-height:1.13}.brand--header .brand-copy small{font-size:9px;letter-spacing:.05em}.header-main .header-actions{margin-left:auto;gap:5px}.header-main .global-search{order:3;flex:1 1 100%}.footer-top .brand--footer{grid-column:1/-1;width:min(260px,100%)}}
+@media(max-width:360px){.header-main .brand--header{gap:6px}.brand--header .brand-mark{width:38px;height:38px;flex-basis:38px;font-size:15px;border-radius:10px}.brand--header .brand-copy strong{font-size:15px}.brand--header .brand-copy small{font-size:8px}}
