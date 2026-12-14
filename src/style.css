@@ -156,3 +156,12 @@
   .steps-actions .button{width:100%;font-size:14px;padding:13px 16px}
 }
 
+/* AMC Infotech — transparent horizontal brand logo */
+.header-main .brand,.footer-top .brand{display:flex;flex-direction:row;align-items:center;min-width:0;line-height:1}
+.header-main .brand{width:clamp(220px,24vw,280px);flex-shrink:0}
+.brand .brand-logo{display:block;width:100%;height:auto;object-fit:contain}
+.footer-top .brand{width:100%;max-width:280px}
+.header-main .global-search{min-width:0}
+@media(max-width:800px){.header-main .brand{width:clamp(175px,29vw,220px)}}
+@media(max-width:600px){.header-main .brand{width:clamp(145px,48vw,210px)}.footer-top .brand{grid-column:1/-1;width:min(260px,100%)}}
+@media(max-width:350px){.header-main .brand{width:145px}.header-main .header-actions{gap:5px}}

@@ -71,3 +71,13 @@
 .topbar-admin-link{display:inline-flex;align-items:center;justify-content:center;padding:4px 11px;border:1px solid #53627c;border-radius:999px;color:#fff!important;font-size:12px;font-weight:700;text-decoration:none;white-space:nowrap;transition:background .2s,border-color .2s}
 .topbar-admin-link:hover,.topbar-admin-link:focus-visible{background:#ffffff18;border-color:#a8bad7;color:#fff!important}
 @media(max-width:600px){.topbar{align-items:center;gap:12px}.topbar>span:nth-child(2),.topbar>a[data-site-link="maps"]{display:none}.topbar-admin-link{margin-left:auto}}
+
+/* AMC Infotech — transparent horizontal brand logo */
+.header-main .brand,.footer-top .brand{display:flex;flex-direction:row;align-items:center;min-width:0;line-height:1}
+.header-main .brand{width:clamp(220px,24vw,280px);flex-shrink:0}
+.brand .brand-logo{display:block;width:100%;height:auto;object-fit:contain}
+.footer-top .brand{width:100%;max-width:280px}
+.header-main .global-search{min-width:0}
+@media(max-width:800px){.header-main .brand{width:clamp(175px,29vw,220px)}}
+@media(max-width:600px){.header-main .brand{width:clamp(145px,48vw,210px)}.footer-top .brand{grid-column:1/-1;width:min(260px,100%)}}
+@media(max-width:350px){.header-main .brand{width:145px}.header-main .header-actions{gap:5px}}
